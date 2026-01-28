@@ -1,0 +1,54 @@
+import machine  # ESP32'nin donanımına (Pinlere) erişmek için
+import time     # Zamanlama ve gecikmeler için
+
+# --- PİN AYARLARI ---
+# Trig (Tetikleme): Sensöre "ses dalgası gönder" komutunu verir. (ÇIKIŞ)
+trig = machine.Pin(5, machine.Pin.OUT)
+
+# Echo (Yankı): Geri dönen ses dalgasını dinler. (GİRİŞ)
+echo = machine.Pin(18, machine.Pin.IN)
+
+def mesafe_olc():
+    # 1. TEMİZLİK: Trig pinini önce bir kapatıyoruz (0 yapıyoruz).
+    trig.value(0)
+    time.sleep_us(2) # 2 mikrosaniye bekle, hat dengelensin.
+
+    # 2. TETİKLEME: 10 mikrosaniyelik bir sinyal gönderiyoruz.
+    # Bu sinyal sensörün içindeki devreyi uyandırır ve 8 adet ses dalgası atmasını sağlar.
+    trig.value(1)
+    time.sleep_us(10)
+    trig.value(0)
+
+    # 3. SÜRE ÖLÇÜMÜ: machine.time_pulse_us fonksiyonu çok kritiktir.
+    # Echo pini '1' olduğu an süre saymaya başlar, '0' olduğu an durur.
+    # 'duration' değişkeni sesin havada gidip gelme süresini (mikrosaniye) saklar.
+    try:
+        duration = machine.time_pulse_us(echo, 1, 30000) # 30ms zaman aşımı (timeout)
+        
+        if duration < 0:
+            return -1 # Eğer sensör hata verirse -1 döndür
+
+        # 4. MATEMATİKSEL HESAPLAMA:
+        # Ses hızı yaklaşık 340 metre/saniye'dir. 
+        # Bunu santimetre/mikrosaniye birimine çevirirsek: 0.0343 cm/us yapar.
+        # Yol = (Hız * Zaman) / 2  --> 2'ye bölüyoruz çünkü ses gidiyor ve dönüyor.
+        distance = (duration * 0.0343) / 2
+        
+        return distance
+
+    except OSError:
+        return -2 # Donanımsal bir hata oluşursa -2 döndür
+
+# --- ANA DÖNGÜ ---
+print("Mesafe Ölçümü Başlıyor... (Durdurmak için Ctrl+C)")
+
+while True:
+    sonuc = mesafe_olc()
+    
+    if sonuc > 0:
+        # {:.1f} ifadesi, virgülden sonra sadece 1 basamak göster demektir.
+        print(f"Nesne Uzaklığı: {sonuc:.1f} cm")
+    else:
+        print("Hata: Sensörden yanıt alınamadı!")
+        
+    time.sleep(0.5) # Yarım saniyede bir güncelle
